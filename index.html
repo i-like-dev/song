@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Fullscreen Clock</title>
+<style>
+  body {
+    margin: 0;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    height: 100vh;
+    font-family: "Noto Sans TC", sans-serif;
+    background-color: var(--bg);
+    color: var(--fg);
+    transition: background 0.3s, color 0.3s;
+  }
+  #clock {
+    font-size: 18vw;
+    font-weight: 600;
+    letter-spacing: -0.5vw;
+    user-select: none;
+    text-align: center;
+  }
+  #info {
+    font-size: 3vw;
+    margin-top: 2rem;
+    opacity: 0.75;
+    font-weight: 300;
+  }
+</style>
+</head>
+<body>
+<div>
+  <div id="clock">--:--:--</div>
+  <div id="info">正在取得播放資訊…</div>
+</div>
+
+<script>
+let is24 = true;
+let ntpOffset = 0;
+let mediaTimer = null;
+
+// ===== Dark mode adapt =====
+function applyTheme() {
+  const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+  document.documentElement.style.setProperty('--bg', prefersDark ? '#000' : '#fff');
+  document.documentElement.style.setProperty('--fg', prefersDark ? '#fff' : '#000');
+}
+applyTheme();
+window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
+
+// ===== NTP Sync =====
+async function syncNTP() {
+  try {
+    const start = Date.now();
+    const res = await fetch('https://clock.stdtime.gov.tw/json', {cache: 'no-store'});
+    const data = await res.json();
+    const end = Date.now();
+
+    const serverTime = data.st;
+    const latency = (end - start) / 2;
+    ntpOffset = (serverTime + latency) - end;
+  } catch (e) {
+    console.warn('NTP錯誤：', e);
+  }
+}
+syncNTP();
+setInterval(syncNTP, 600000);
+
+// ===== Clock update =====
+function updateClock() {
+  const now = new Date(Date.now() + ntpOffset);
+  let h = now.getHours();
+  let m = now.getMinutes();
+  let s = now.getSeconds();
+
+  if (!is24) {
+    h = h % 12 || 12;
+  }
+
+  const pad = n => String(n).padStart(2, '0');
+  let ampm = '';
+  if (!is24) {
+    ampm = now.getHours() >= 12 ? '下午' : '上午';
+  }
+
+  document.getElementById('clock').innerText = `${is24 ? pad(h) : pad(h)}:${pad(m)}:${pad(s)} ${ampm}`)}:${pad(m)}:${pad(s)}`;
+}
+setInterval(updateClock, 500);
+updateClock();
+
+// ===== Keybinds =====
+document.addEventListener('keydown', e => {
+  if (e.key.toLowerCase() === 'f') {
+    if (!document.fullscreenElement) document.documentElement.requestFullscreen();
+    else document.exitFullscreen();
+  }
+  if (e.key.toLowerCase() === 'h') {
+    is24 = !is24;
+  }
+});
+
+// ===== Google Extension / Media Session =====
+function updateMediaInfo() {
+  if (navigator.mediaSession && navigator.mediaSession.metadata) {
+    const md = navigator.mediaSession.metadata;
+    document.getElementById('info').innerText = `${md.artist || ''} - ${md.title || ''}`;
+  } else {
+    document.getElementById('info').innerText = '沒有偵測到音樂播放';
+  }
+}
+
+// 立即更新一次
+updateMediaInfo();
+
+// 監聽 metadata 改變（Chrome 播放器、YT、Spotify Web 都會觸發）
+if (navigator.mediaSession) {
+  navigator.mediaSession.addEventListener('metadatachange', updateMediaInfo);
+}
+
+// 保險：每秒檢查一次
+mediaTimer = setInterval(updateMediaInfo, 1000);
+// ===== Chrome Extension Listener =====
+if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.onMessage) {
+  chrome.runtime.onMessage.addListener((msg) => {
+    if (msg.type === 'musicInfo') {
+      document.getElementById('info').innerText = `${msg.artist || ''} - ${msg.title || ''}`;
+    }
+  });
+}
+
+</script>
+</body>
+</html>
