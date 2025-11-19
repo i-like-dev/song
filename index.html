@@ -86,7 +86,8 @@ function updateClock() {
     ampm = now.getHours() >= 12 ? '下午' : '上午';
   }
 
-  document.getElementById('clock').innerText = `${is24 ? pad(h) : pad(h)}:${pad(m)}:${pad(s)} ${ampm}`)}:${pad(m)}:${pad(s)}`;
+  document.getElementById('clock').innerText = `${pad(h)}:${pad(m)}:${pad(s)} ${ampm}`;
+
 }
 setInterval(updateClock, 500);
 updateClock();
@@ -106,7 +107,21 @@ document.addEventListener('keydown', e => {
 function updateMediaInfo() {
   if (navigator.mediaSession && navigator.mediaSession.metadata) {
     const md = navigator.mediaSession.metadata;
-    document.getElementById('info').innerText = `${md.artist || ''} - ${md.title || ''}`;
+    const pos = navigator.mediaSession.playbackState === 'none' ? '' :
+      (navigator.mediaSession.getPosition && navigator.mediaSession.getPosition()) || '';
+    const dur = md.duration || '';
+
+    let timeStr = '';
+    if (pos && dur) {
+      const p = Math.floor(pos);
+      const d = Math.floor(dur);
+      const pad = n => String(n).padStart(2, '0');
+      const ps = `${pad(Math.floor(p/60))}:${pad(p%60)}`;
+      const ds = `${pad(Math.floor(d/60))}:${pad(d%60)}`;
+      timeStr = ` ${ps}/${ds}`;
+    }
+
+    document.getElementById('info').innerText = `${md.artist || ''} - ${md.title || ''}${timeStr}`;
   } else {
     document.getElementById('info').innerText = '沒有偵測到音樂播放';
   }
@@ -125,6 +140,17 @@ mediaTimer = setInterval(updateMediaInfo, 1000);
 // ===== Chrome Extension Listener =====
 if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.onMessage) {
   chrome.runtime.onMessage.addListener((msg) => {
+    if (msg.type === 'musicInfo') {
+      let timeStr = '';
+      if (msg.position && msg.duration) {
+        const pad = n => String(n).padStart(2, '0');
+        const ps = `${pad(Math.floor(msg.position/60))}:${pad(msg.position%60)}`;
+        const ds = `${pad(Math.floor(msg.duration/60))}:${pad(msg.duration%60)}`;
+        timeStr = ` ${ps}/${ds}`;
+      }
+      document.getElementById('info').innerText = `${msg.artist || ''} - ${msg.title || ''}${timeStr}`;
+    }
+  });((msg) => {
     if (msg.type === 'musicInfo') {
       document.getElementById('info').innerText = `${msg.artist || ''} - ${msg.title || ''}`;
     }
